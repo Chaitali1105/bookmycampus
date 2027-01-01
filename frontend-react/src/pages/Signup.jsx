@@ -46,7 +46,7 @@ export default function Signup() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (form.password.length < 6) return toast.error('Password must be at least 6 characters');
+    if (form.password.length < 8) return toast.error('Password must be at least 8 characters');
     setLoading(true);
     try {
       const res = await registerUser(form);
@@ -92,7 +92,7 @@ export default function Signup() {
             <div>
               <label className="input-label">Password</label>
               <div className="relative">
-                <input name="password" type={showPass ? 'text' : 'password'} className="input pr-10" placeholder="Min. 6 characters" value={form.password} onChange={handleChange} required />
+                <input name="password" type={showPass ? 'text' : 'password'} className="input pr-10" placeholder="Min. 8 characters" value={form.password} onChange={handleChange} required />
                 <button type="button" onClick={() => setShowPass(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
                   {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -117,10 +117,10 @@ export default function Signup() {
                 ))}
               </div>
             </div>
-            {form.role === 'admin' && (
+            {form.role !== 'student' && (
               <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}>
-                <label className="input-label">Admin Secret Key</label>
-                <input name="secretKey" type="password" className="input" placeholder="Enter admin secret key" value={form.secretKey} onChange={handleChange} required={form.role === 'admin'} />
+                <label className="input-label">Role invitation key</label>
+                <input name="secretKey" type="password" className="input" placeholder="Enter invitation key" value={form.secretKey} onChange={handleChange} required={form.role !== 'student'} />
               </motion.div>
             )}
             <button type="submit" disabled={loading} className="btn-primary w-full justify-center py-3 text-base mt-2">

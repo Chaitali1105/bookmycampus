@@ -1,8 +1,7 @@
+import { getResources, getTimetable } from '../api';
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, Bot, Sparkles } from 'lucide-react';
-
-const SYSTEM_PROMPT = `You are CampusMitra AI, an intelligent assistant for BookMyCampus — a campus resource booking platform. You help students, faculty, and admins with resource availability, timetable info, and booking guidance. Be concise and helpful.`;
 
 function getLocalResponse(text, resources = [], timetable = []) {
   const lower = text.toLowerCase();
@@ -21,7 +20,7 @@ function getLocalResponse(text, resources = [], timetable = []) {
   if (lower.includes('available') || lower.includes('free') || lower.includes('status')) {
     const available = resources.filter(r => r.status === 'available');
     if (available.length > 0) {
-      return `✅ ${available.length} resources are currently available. Popular ones: ${available.slice(0, 3).map(r => r.name).join(', ')}.`;
+      return `✅ ${available.length} resources are marked available. Check your time slot before booking. Popular ones: ${available.slice(0, 3).map(r => r.name).join(', ')}.`;
     }
     return "All resources appear occupied or under maintenance right now. Check 'Available Resources' for live updates.";
   }
@@ -92,46 +91,13 @@ export default function CampusMitraAI() {
     setInput('');
     setTyping(true);
     
-    const resources = window.allResources || [];
-    const timetable = window.allTimetableData || [];
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-
-    if (apiKey && apiKey.length > 10) {
-      try {
-        const contextStr = `\n\nDatabase Context:\n- Total Resources: ${resources.length}\n- Available Resources: ${resources.filter(r => r.status === 'available').map(r => r.name).join(', ')}\n- Timetable Classes: ${timetable.length} scheduled.\nPlease use this data if relevant to the user's question. Keep answers short and friendly (max 2-3 sentences).`;
-
-        const contents = messages.map(m => ({
-          role: m.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: m.text }]
-        }));
-        contents.push({ role: 'user', parts: [{ text }] });
-
-        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: SYSTEM_PROMPT + contextStr }] },
-            contents
-          })
-        });
-
-        if (!response.ok) throw new Error('API Error');
-        const data = await response.json();
-        const botReply = data.candidates[0].content.parts[0].text;
-        
-        setMessages(m => [...m, { role: 'assistant', text: botReply }]);
-      } catch (err) {
-        console.error("Gemini failed, falling back to local:", err);
-        const fallbackReply = getLocalResponse(text, resources, timetable);
-        setMessages(m => [...m, { role: 'assistant', text: fallbackReply }]);
-      }
-    } else {
-      setTimeout(() => {
-        const response = getLocalResponse(text, resources, timetable);
-        setMessages(m => [...m, { role: 'assistant', text: response }]);
-      }, 900 + Math.random() * 600);
+    try {
+      const [inventory, schedule] = await Promise.all([getResources(), getTimetable()]);
+      const reply = getLocalResponse(text, inventory.data.resources, schedule.data.timetable);
+      setMessages(m => [...m, { role: 'assistant', text: reply }]);
+    } catch {
+      setMessages(m => [...m, { role: 'assistant', text: 'I could not reach campus data. Please try again shortly.' }]);
     }
-    
     setTyping(false);
   };
 

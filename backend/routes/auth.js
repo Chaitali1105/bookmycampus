@@ -31,6 +31,8 @@ router.post('/register', async (req, res) => {
             });
         }
 
+        if(role==='faculty' && (!process.env.FACULTY_SECRET_KEY||secretKey!==process.env.FACULTY_SECRET_KEY))
+            return res.status(403).json({message:'A faculty invitation key is required'});
         // Validate admin secret key
         if (role === 'admin') {
             if (!ADMIN_SECRET_KEY || !secretKey || secretKey !== ADMIN_SECRET_KEY) {

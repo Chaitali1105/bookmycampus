@@ -55,6 +55,10 @@ router.post('/bookings', async (req, res) => {
             });
         }
 
+        const time = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+        if (!time.test(start_time)||!time.test(end_time)||start_time.padEnd(8,':00')>=end_time.padEnd(8,':00')||
+            !/^\d{4}-\d{2}-\d{2}$/.test(booking_date)||booking_date<new Date().toISOString().slice(0,10))
+            return res.status(400).json({message:'Choose a valid date and time range'});
         // Validate booking date is within current year
         const bookingYear = new Date(booking_date).getFullYear();
         const currentYear = new Date().getFullYear();
@@ -85,6 +89,11 @@ router.post('/bookings', async (req, res) => {
 
         const resource = resources[0];
 
+        const [classes]=await connection.query('SELECT id FROM timetable WHERE resource_id=? AND day=DAYNAME(?) AND start_time<? AND end_time>?',[resource_id,booking_date,end_time,start_time]);
+        if(resource.status!=='available'||classes.length){
+            await connection.rollback();
+            return res.status(409).json({message:'Resource unavailable for this time slot'});
+        }
         // Check permissions based on role
         const studentAllowed = ['sport ground', 'auditorium'];
         const teacherAllowed = ['lab', 'classroom', 'meeting room', 'auditorium', 'workshop'];
@@ -261,16 +270,11 @@ router.put('/bookings/:id/approve', async (req, res) => {
         });
 
         // Update booking status and store QR code
-        await db.query(
-            "UPDATE bookings SET status = 'approved', qr_code = ? WHERE id = ?",
+        const [updated] = await db.query(
+            "UPDATE bookings SET status = 'approved', qr_code = ? WHERE id = ? AND status='pending'",
             [qrCodeDataUrl, id]
         );
-
-        // Set resource as occupied
-        await db.query(
-            "UPDATE resources SET status = 'occupied' WHERE id = ?",
-            [booking.resource_id]
-        );
+        if(!updated.affectedRows)return res.status(409).json({message:'Booking is no longer pending'});
 
         // Create notification for user
         await db.query(
@@ -331,21 +335,9 @@ router.put('/bookings/:id/reject', async (req, res) => {
 
         // Update booking status
         await db.query(
-            "UPDATE bookings SET status = 'rejected' WHERE id = ?",
+            "UPDATE bookings SET status = 'rejected', qr_code=NULL WHERE id = ?",
             [id]
         );
-
-        // Set resource back to available only if no other approved bookings exist
-        const [otherApproved] = await db.query(
-            "SELECT id FROM bookings WHERE resource_id = ? AND status = 'approved' AND id != ?",
-            [booking.resource_id, id]
-        );
-        if (otherApproved.length === 0) {
-            await db.query(
-                "UPDATE resources SET status = 'available' WHERE id = ?",
-                [booking.resource_id]
-            );
-        }
 
         // Create notification for user
         await db.query(
@@ -451,8 +443,8 @@ router.post('/notifications/broadcast', async (req, res) => {
         }
 
         await db.query(
-            'INSERT INTO notifications (user_id, message, type, target_role) VALUES (?, ?, ?, ?)',
-            [0, message, type || 'info', target_role]
+            "INSERT INTO notifications (user_id, message, type) SELECT id, ?, ? FROM users WHERE role=? OR ?='all'",
+            [message,type||'info',target_role,target_role]
         );
 
         res.status(201).json({ success: true, message: `Broadcast sent to ${target_role}` });
@@ -740,20 +732,6 @@ router.put('/bookings/:id/withdraw', async (req, res) => {
             'DELETE FROM bookings WHERE id = ?',
             [id]
         );
-
-        // If it was approved, set resource back to available only if no other approved bookings exist
-        if (wasApproved) {
-            const [otherApproved] = await db.query(
-                "SELECT id FROM bookings WHERE resource_id = ? AND status = 'approved' AND id != ?",
-                [booking[0].resource_id, id]
-            );
-            if (otherApproved.length === 0) {
-                await db.query(
-                    "UPDATE resources SET status = 'available' WHERE id = ?",
-                    [booking[0].resource_id]
-                );
-            }
-        }
 
         // Create notification
         await db.query(
