@@ -1,10 +1,22 @@
 import axios from 'axios';
 
 const API = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000',
+  baseURL: import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:5000' : 'https://bookmycampus-production.up.railway.app'),
   headers: { 'Content-Type': 'application/json' },
 });
 
+API.interceptors.request.use(config=>{
+  const token=JSON.parse(sessionStorage.getItem('user')||'null')?.token;
+  if(token)config.headers.Authorization='Bearer '+token;
+  return config;
+});
+API.interceptors.response.use(r=>r,e=>{
+  if(e.response?.status===401 && sessionStorage.getItem('user')){
+    sessionStorage.removeItem('user');
+    window.location.replace('/login');
+  }
+  return Promise.reject(e);
+});
 // AUTH
 export const registerUser = (data) => API.post('/register', data);
 export const loginUser = (data) => API.post('/login', data);

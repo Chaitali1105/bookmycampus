@@ -27,7 +27,7 @@ export default function Signup() {
         const userInfo = await axios.get('https://www.googleapis.com/oauth2/v3/userinfo', {
           headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
         });
-        const res = await googleLogin({ email: userInfo.data.email, name: userInfo.data.name, role: form.role });
+        const res = await googleLogin({ accessToken: tokenResponse.access_token, email: userInfo.data.email, name: userInfo.data.name, role: form.role });
         if (res.data.success) {
           login({ ...res.data.user, picture: userInfo.data.picture });
           toast.success(`Welcome, ${userInfo.data.name}!`);

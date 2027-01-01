@@ -3,6 +3,7 @@ const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const db = require('../db');
 
+const token = ({id,name,role})=>require('jsonwebtoken').sign({id,name,role},process.env.SESSION_SECRET,{expiresIn:'8h'});
 const router = express.Router();
 
 // Admin secret key - only known to authorized administrators
@@ -14,7 +15,7 @@ router.post('/register', async (req, res) => {
         const { name, email, password, role, secretKey } = req.body;
 
         // Validate fields
-        if (!name || !email || !password || !role) {
+        if (!name || !email || typeof password!=='string' || password.length<8 || !role) {
             return res.status(400).json({ 
                 success: false, 
                 message: 'All fields are required' 
@@ -139,6 +140,7 @@ router.post('/login', async (req, res) => {
             success: true, 
             message: 'Login successful',
             user: {
+                token: token(user),
                 id: user.id,
                 name: user.name,
                 email: user.email,
@@ -158,7 +160,14 @@ router.post('/login', async (req, res) => {
 // Google Login endpoint
 router.post('/google-login', async (req, res) => {
     try {
-        const { email, name, role } = req.body;
+        const access=req.body.accessToken;
+        if(typeof access!=='string'||!access) return res.sendStatus(401);
+        const info=await fetch('https://oauth2.googleapis.com/tokeninfo?access_token='+encodeURIComponent(access),{signal:AbortSignal.timeout(8000)});
+        const data=await info.json();
+        if(!info.ok||(data.aud||data.audience||data.issued_to)!=='318187560137-4s1i592vrd241ct8ctb8ueakpum270ei.apps.googleusercontent.com') return res.sendStatus(401);
+        const profile=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+access},signal:AbortSignal.timeout(8000)});
+        const {email,name,email_verified}=await profile.json();
+        if(!profile.ok||email_verified!==true)return res.sendStatus(401);
         
         if (!email || !name) {
             return res.status(400).json({ success: false, message: 'Email and name are required' });
@@ -171,7 +180,7 @@ router.post('/google-login', async (req, res) => {
         if (users.length === 0) {
             // Register new user from Google
             const dummyPassword = await bcrypt.hash(crypto.randomUUID(), 10);
-            const userRole = role || 'student'; // default to student
+            const userRole = 'student'; // default to student
             
             const [result] = await db.query(
                 'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)',
@@ -186,12 +195,13 @@ router.post('/google-login', async (req, res) => {
             };
         } else {
             user = users[0];
+            if(user.role==="admin")return res.sendStatus(403);
         }
 
         res.status(200).json({ 
             success: true, 
             message: 'Google Login successful',
-            user
+            user: {...user,token:token(user)}
         });
     } catch (error) {
         console.error('Google Login error:', error);

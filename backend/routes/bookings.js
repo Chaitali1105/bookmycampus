@@ -425,8 +425,8 @@ router.put('/notifications/:id/read', async (req, res) => {
         const { id } = req.params;
 
         await db.query(
-            'UPDATE notifications SET is_read = TRUE WHERE id = ?',
-            [id]
+            'UPDATE notifications SET is_read = TRUE WHERE id = ? AND user_id = ?',
+            [id,req.body.user_id]
         );
 
         res.json({ success: true, message: 'Notification marked as read' });
