@@ -6,7 +6,7 @@ const db = require('../db');
 const router = express.Router();
 
 // Admin secret key - only known to authorized administrators
-const ADMIN_SECRET_KEY = 'admin@123';
+const ADMIN_SECRET_KEY = process.env.ADMIN_SECRET_KEY;
 
 // Register endpoint
 router.post('/register', async (req, res) => {
@@ -32,7 +32,7 @@ router.post('/register', async (req, res) => {
 
         // Validate admin secret key
         if (role === 'admin') {
-            if (!secretKey || secretKey !== ADMIN_SECRET_KEY) {
+            if (!ADMIN_SECRET_KEY || !secretKey || secretKey !== ADMIN_SECRET_KEY) {
                 return res.status(403).json({
                     success: false,
                     message: 'Invalid admin secret key. Contact the system administrator.'
@@ -126,7 +126,7 @@ router.post('/login', async (req, res) => {
 
         // Validate admin secret key for admin users
         if (user.role === 'admin') {
-            if (!secretKey || secretKey !== ADMIN_SECRET_KEY) {
+            if (!ADMIN_SECRET_KEY || !secretKey || secretKey !== ADMIN_SECRET_KEY) {
                 return res.status(403).json({
                     success: false,
                     message: 'Admin secret key is required and must be correct to login as admin.'
