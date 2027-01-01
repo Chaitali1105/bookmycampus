@@ -2,16 +2,18 @@
 
 [Open BookMyCampus](https://bookmycampus-three.vercel.app/login) · [Check the API and database](https://bookmycampus-api-sy6x.onrender.com/ready) · [Run locally](#run-locally) · [Restore data](#restore-data) · [Redeploy](#redeploy)
 
-Students and faculty can check the timetable and request rooms, labs and sports facilities. Administrators review requests and issue QR entry passes. CampusMitra answers questions using resource and timetable data.
+BookMyCampus is a campus facility booking system for classrooms, labs, auditoriums and sports grounds.
 
-## Coming back after a few years?
+## Features
 
-1. Open the two links above. A sleeping service can take a minute to wake up. Wait and retry once. Look for `"connected":true` at `/ready`.
-2. If both work, sign in with your existing account. You do not need to run anything locally to use the hosted site.
-3. If a service has expired, first check whether you still have the original database or a backup. A fresh installation recreates the catalog and timetable, **not previous accounts or bookings**.
-4. To run independently of the hosting accounts, follow the local instructions with MySQL. To recover the hosted system, restore PostgreSQL first, then Render, then Vercel.
+- **Students and faculty** can browse resources, check timetable conflicts, submit requests and track booking status.
+- **Administrators** can approve or reject bookings and manage facilities.
+- **Approved bookings** include a QR entry pass. Notifications show status updates.
+- **CampusMitra** uses resource and timetable data to answer common questions.
 
-> **Use the correct branches.** The PostgreSQL backend is on `deploy/render-free`. The backend on `main` is MySQL-only. The React app lives in `frontend-react`, and `frontend` is an older client. This guide supersedes older setup and deployment notes for this release.
+## Architecture
+
+The React frontend sends HTTPS requests to an Express API. The API handles authentication, checks booking permissions and stores records in PostgreSQL. Local development also supports MySQL.
 
 | Component | Branch and directory | Known working source |
 | --- | --- | --- |
@@ -19,7 +21,11 @@ Students and faculty can check the timetable and request rooms, labs and sports 
 | Express on Render | `deploy/render-free` → `backend/` | [7a435ee](https://github.com/Chaitali1105/bookmycampus/tree/7a435eed9576dde9c6c285ddf06da8b4db4fd156/backend) |
 | Neon PostgreSQL 17 | `bookmycampus-render` in Singapore | [Schema](https://github.com/Chaitali1105/bookmycampus/blob/7a435eed9576dde9c6c285ddf06da8b4db4fd156/backend/postgres.sql) plus seed rows from `backend/schema.sql` |
 
+The active frontend is in `frontend-react/`. The `frontend/` directory contains the legacy client. Use the backend from `deploy/render-free` for PostgreSQL support. The backend on `main` supports MySQL only.
+
 ## Run locally
+
+### Prerequisites
 
 Install [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) with npm. The reference build used Node **24.22.3** and npm **11.19.1**. Use a supported LTS version for public hosting. If a newer runtime breaks the build, reproduce the reference versions in an isolated environment before upgrading. Keep both `package-lock.json` files and use `npm ci`.
 
@@ -35,7 +41,7 @@ node -v
 npm -v
 ```
 
-If later changes break the project, reproduce the exact revisions in a **fresh clone** after the commands above. Skip this block for the latest code.
+To reproduce the reference release, run these commands in the fresh clone. Skip them to use the latest branch versions.
 
 ```sh
 git switch --detach 97e7533a14970960e7c4876c3129469d57ebcb7c
@@ -133,17 +139,21 @@ Use your own development database for these checks.
 4. Approve the request. Refresh the student view and check the notification and QR pass. Confirm the student cannot approve requests.
 5. Ask CampusMitra about labs or a semester timetable. This release uses built-in responses and API data. No Gemini key is needed.
 
-**Next time** start MySQL if applicable, run `npm start` in `bookmycampus-api/backend`, then `npm run dev -- --port 5173 --strictPort` in `bookmycampus/frontend-react`. Stop both with Ctrl+C. Repeat `npm ci` after changing lockfiles or computers. Keep the same database and keys.
+### Restart the development servers
 
-## Preserve the project
+Start MySQL if applicable. Run `npm start` in `bookmycampus-api/backend`, then `npm run dev -- --port 5173 --strictPort` in `bookmycampus/frontend-react`. Stop both with Ctrl+C. Repeat `npm ci` after changing lockfiles or computers. Keep the same database and keys.
+
+## Backups and credentials
 
 Free plans, URLs and accounts can change. Keep an encrypted backup outside the hosting accounts and test recovery periodically.
 
 - Save the GitHub, Render, Neon, Vercel and Google Cloud account recovery information, deployed commit IDs, domain settings, database credentials and backend keys in a password manager. Rotating `SESSION_SECRET` signs everyone out. Changing the admin key changes what existing admins must enter.
-- From `bookmycampus/` run `git fetch --all --tags`, then `git branch archive-api-7a435ee 7a435eed9576dde9c6c285ddf06da8b4db4fd156` once to preserve the API revision as a local branch. Run `git bundle create ../bookmycampus.bundle --all`. Verify with `git bundle verify ../bookmycampus.bundle`. If GitHub disappears, run `git clone bookmycampus.bundle bookmycampus` and use the pinned backend commit instead of `origin/deploy/render-free` in the worktree command.
+- From `bookmycampus/` run `git fetch --all --tags`, then `git branch archive-api-7a435ee 7a435eed9576dde9c6c285ddf06da8b4db4fd156` once to preserve the API revision as a local branch. Run `git bundle create ../bookmycampus.bundle --all`. Verify with `git bundle verify ../bookmycampus.bundle`. To restore the source from the bundle, run `git clone bookmycampus.bundle bookmycampus` and use the pinned backend commit instead of `origin/deploy/render-free` in the worktree command.
 - Git contains neither live records nor private environment files. Never commit credentials, database exports or `.env` files. All `VITE_` values are visible in the browser.
 
 ## Restore data
+
+A new installation seeds sample resources and timetable entries. Restoring accounts and bookings requires the original database or a backup. Restore the database first, then start the API and verify the frontend.
 
 For the hosted PostgreSQL database, install PostgreSQL client tools at least as new as the source server. Use the direct host, database and role from Neon. Run these commands **outside the repository**. Replace the uppercase placeholders. Enter passwords at the prompt. Give each backup a unique date.
 
@@ -178,13 +188,15 @@ For local MySQL use `mysqldump -u campus_app -p --single-transaction --result-fi
 | Start or output | `node start-render.js` | Vite, `dist` |
 | Health or preview | `/ready` | `/login` |
 
-Render auto-deploy was disabled for this setup. After a backend change, use **Manual Deploy → Deploy latest commit** and check the deployed SHA. Verify Vercel's production deployment separately. If either provider disappears, use a Node host with HTTPS, a static host with SPA rewrites to `index.html`, and a compatible database.
+Render auto-deploy was disabled for this setup. After a backend change, use **Manual Deploy → Deploy latest commit** and check the deployed SHA. Verify Vercel's production deployment separately. For alternative hosting, use a Node host with HTTPS, a static host with SPA rewrites to `index.html`, and a compatible database.
 
 ### Optional Google login
 
 Email and password work independently. For Google sign-in, create or recover a Web OAuth client in [Google Cloud](https://console.cloud.google.com/). Authorize `http://localhost:5173` and the exact production frontend origin. Configure the consent screen and test users as needed. Set `VITE_GOOGLE_CLIENT_ID` in Vercel and the local frontend environment. If replacing the client, update the matching audience check in `backend/routes/auth.js` on the backend branch. Redeploy both sides and test the popup. Never place an OAuth client secret in Vite.
 
 ## Troubleshooting
+
+Open [the API readiness endpoint](https://bookmycampus-api-sy6x.onrender.com/ready) and check for `"connected":true`. If the service is waking from inactivity, wait a minute and retry.
 
 | Symptom | What to check |
 | --- | --- |
