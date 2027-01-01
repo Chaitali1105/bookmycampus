@@ -5,7 +5,7 @@ const bookingsRoutes = require('./routes/bookings');
 const timetableRoutes = require('./routes/timetable');
 
 const app = express();
-const PORT = 5000;
+const PORT = Number(process.env.PORT) || 5000;
 
 // Middleware
 app.use(cors());
@@ -29,6 +29,6 @@ app.get('/health', (req, res) => {
 });
 
 // Start server
-app.listen(PORT, () => {
-    console.log(`🚀 BookMyCampus server running on http://localhost:${PORT}`);
+app.listen(PORT, '0.0.0.0', () => {
+    console.log(`🚀 BookMyCampus server running on port ${PORT}`);
 });
