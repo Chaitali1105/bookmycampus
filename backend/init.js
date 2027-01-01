@@ -2,6 +2,7 @@ const db = require('./db');
 const sql = require('fs').readFileSync(__dirname+'/schema.sql','utf8')
   .replace(/^--.*$/gm,'').split(/;\s*(?:\n|$)/).map(x=>x.trim()).filter(Boolean);
 module.exports = async function initialize(){
+ if(db.initialize) return db.initialize(sql.filter(x=>/^INSERT INTO (resources|timetable) /.test(x)));
  const c=await db.getConnection();
  try {
   const [[lock]]=await c.query("SELECT GET_LOCK('bmc_init',15) AS ok");
